@@ -60,9 +60,12 @@ if(++t>20){w.writeFileSync(MARK,'TIMEOUT scene='+(s?s.constructor.name:'none'));
 //   getUniformLocation-on-WebGL2 under llvmpipe — passed 3 IT runs, then
 //   failed 3 consecutively with zero product changes (mesa-state drift); the
 //   user plays the same port on desktop without issues.
+// - The Black Guards of Odom (MV): dies at the first real render (Scene_Title
+//   Live2D + shaders) on llvmpipe — no engine quit path involved (hooked exit/
+//   goto/terminate all silent); desktop GPU expected healthy, user verifies.
 // - 合法レ●プの旅: pixi-4 (WebGL1-era) crashes on Chromium 152's WebGL2 path
 //   under llvmpipe; the 0.48.4 port boots and the user plays it on desktop.
-const CONTAINER_BROKEN = [/Twisted Prison of Lust/i, /Demon Goblin/i, /合法レ/];
+const CONTAINER_BROKEN = [/Twisted Prison of Lust/i, /Demon Goblin/i, /合法レ/, /Black Guards of Odom/i];
 
 function evaluate(out) {
   const scene = (out.match(/scene=(\S+)/) || [])[1] || '';

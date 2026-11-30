@@ -239,3 +239,37 @@ test('buildPort MZ layout + duplicate materialization', { skip: !haveRT }, async
   const same = fs.statSync(path.join(r.finalDir, 'img/pictures/shot.png'));
   assert.ok(same.nlink >= 2 || same.blocks > 0);                              // hardlink or copy fallback
 });
+test('enc_lv2d boot check: inert backslash-named copies + fs shim injected', async () => {
+  // The Black Guards of Odom: enc_lv2d hooks SceneManager.run and exits when
+  // dirname(exe) + '\\img\\system\\game_end_icon3.png'/.rpgmvp both miss —
+  // Windows backslash literals that never resolve on Linux. The port ships
+  // inert copies under the literal names and injects the fs fallback shim.
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'port-lv2d-'));
+  const write = (rel, content) => {
+    fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true });
+    fs.writeFileSync(path.join(d, rel), content);
+  };
+  write('Game.exe', 'exe');
+  write('package.json', JSON.stringify({ main: 'www/index.html' }));
+  write('www/index.html', '<html><head></head><body></body></html>');
+  write('www/js/rpg_core.js', 'Utils.RPGMAKER_VERSION = ' + JSON.stringify('1.6.1') + ';');
+  write('www/js/plugins/enc_lv2d.js', '// live2d');
+  write('www/img/system/game_end_icon3.rpgmvp', 'encrypted');
+  const { analyze } = require('../app/core/detect');
+  const { scan } = require('../app/core/casescan');
+  const { buildPort } = require('../app/core/port');
+  const info = analyze(d);
+  assert.equal(info.engine, 'MV');
+  const rtName = fs.existsSync(path.join(__dirname, '..', 'runtimes', 'nwjs-v0.29.0-linux-x64')) ? 'nwjs-v0.29.0-linux-x64' : 'nwjs-v0.48.4-linux-x64';
+  const r = await buildPort({
+    gameDir: d, info, scan: scan(info.payloadRoot),
+    runtimeDir: path.join(__dirname, '..', 'runtimes', rtName),
+    runtimeVersion: rtName.match(/([\d.]+)-linux/)[1],
+    outParent: fs.mkdtempSync(path.join(os.tmpdir(), 'port-out-')),
+    dirName: 'lv2d-test', onExists: 'overwrite',
+  });
+  const html = fs.readFileSync(path.join(r.finalDir, 'www', 'index.html'), 'utf8');
+  assert.ok(html.includes('RPGLPORT-FS-BACKSLASH-SHIM'), 'shim injected');
+  assert.ok(fs.existsSync(path.join(r.finalDir, 'www\\img\\system\\game_end_icon3.rpgmvp')), 'inert literal-name copy shipped');
+  assert.ok(fs.readFileSync(path.join(r.finalDir, 'NOTES.txt'), 'utf8').match(/enc_lv2d/));
+});

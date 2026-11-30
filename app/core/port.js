@@ -315,6 +315,30 @@ async function buildPort(opts) {
       } catch { /* absent */ }
     }
 
+    // 3c) FS backslash-path compatibility shim. Some plugins call fs with
+    // Windows-style concatenated paths (e.g. dir + '\img\system\icon.png') —
+    // fine on Windows, always false/ENOENT on Linux, and games SILENTLY QUIT
+    // when such a boot-time check fails (The Black Guards of Odom: the Live2D
+    // plugin's run-hook exits the app when its icon check misses). The shim
+    // retries fs calls on the forward-slash equivalent before giving up.
+    const shimRel = info.engine === 'MZ' || info.payloadRoot === gameDir
+      ? path.join('index.html')
+      : path.join('www', 'index.html');
+    const idxPath = path.join(tmp, shimRel);
+    const SHIM_MARKER = 'RPGLPORT-FS-BACKSLASH-SHIM';
+    if (fs.existsSync(idxPath)) {
+      let html = fs.readFileSync(idxPath, 'utf8');
+      if (!html.includes(SHIM_MARKER)) {
+        const shim = `<script>/* ${SHIM_MARKER}: retry fs calls on forward-slash equivalents of Windows-style paths */(function(){try{var fs=require("fs");function alt(p){return typeof p==="string"&&p.indexOf("\\\\")!==-1?p.split("\\\\").join("/"):null;}function wrap(fn){return function(){var args=Array.prototype.slice.call(arguments);try{return fn.apply(fs,args);}catch(e){var a=alt(args[0]);if(a!==null){args[0]=a;try{return fn.apply(fs,args);}catch(e2){throw e;}}}throw e;};};["existsSync","statSync","readFileSync","readdirSync","writeFileSync","appendFileSync","unlinkSync"].forEach(function(n){var f=fs[n];if(typeof f==="function"){fs[n]=wrap(f);}});}catch(e){}})();</script>`;
+        const before = html;
+        html = html.replace(/<head(\s[^>]*)?>/i, (m) => m + '\n' + shim);
+        if (html !== before) {
+          fs.writeFileSync(idxPath, html);
+          notes.push('compatibility shim: fs backslash-path fallback injected (Windows-style paths in plugins)');
+        }
+      }
+    }
+
     // 4) Normalized package.json.
     let pkg = null;
     try { pkg = JSON.parse(fs.readFileSync(path.join(gameDir, 'package.json'), 'utf8')); }
@@ -341,8 +365,8 @@ async function buildPort(opts) {
     // runtimes (no wrapper exists).
     const oldRT = fs.existsSync(path.join(tmp, 'nw.bin'));
     fs.writeFileSync(path.join(tmp, 'start.sh'), oldRT
-      ? '#!/bin/sh\nd="$(cd -- "$(dirname -- "$0")" && pwd)"\nexport GDK_BACKEND=x11\nexport XDG_CONFIG_HOME="$d/.userdata"\nexport LD_LIBRARY_PATH="$d/lib:$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$d/nw" "$@"\n'
-      : '#!/bin/sh\nd="$(cd -- "$(dirname -- "$0")" && pwd)"\nexport GDK_BACKEND=x11\nexport XDG_CONFIG_HOME="$d/.userdata"\nexport LD_LIBRARY_PATH="$d/lib:$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nb="$d/nw"\n[ -n "$NW_SUFFIX" ] && [ -x "$d/nw$NW_SUFFIX" ] && b="$d/nw$NW_SUFFIX"\nexec "$b" "$@"\n'); // LD_LIBRARY_PATH: belt-and-braces alongside rpath — don't rely on $ORIGIN alone; XDG_CONFIG_HOME: port-local profile (see NW_WRAPPER note)
+      ? '#!/bin/sh\nd="$(cd -- "$(dirname -- "$0")" && pwd)"\ncd "$d"\nexport GDK_BACKEND=x11\nexport XDG_CONFIG_HOME="$d/.userdata"\nexport LD_LIBRARY_PATH="$d/lib:$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$d/nw" "$@"\n'
+      : '#!/bin/sh\nd="$(cd -- "$(dirname -- "$0")" && pwd)"\ncd "$d"\nexport GDK_BACKEND=x11\nexport XDG_CONFIG_HOME="$d/.userdata"\nexport LD_LIBRARY_PATH="$d/lib:$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nb="$d/nw"\n[ -n "$NW_SUFFIX" ] && [ -x "$d/nw$NW_SUFFIX" ] && b="$d/nw$NW_SUFFIX"\nexec "$b" "$@"\n'); // cd "$d": some games resolve their own files CWD-relatively (Windows launches from the game dir; file managers/desktop launchers may not)
     fs.chmodSync(path.join(tmp, 'start.sh'), 0o755);
 
     // 5b) Variant launchers mirroring the game's extra executables (the
@@ -368,6 +392,28 @@ async function buildPort(opts) {
     try {
       fs.copyFileSync(path.join(__dirname, '..', 'credits-template.html'), path.join(tmp, 'credits.html'));
     } catch { /* dev tree without template — runtime's own file stays */ }
+    // 5c) enc_lv2d (Live2D plugin by 村人A) boot check shim. The obfuscated
+    // plugin hooks SceneManager.run and, beside the executable dir, checks
+    // dir + '\img\system\game_end_icon3.png' / '.rpgmvp' — WINDOWS backslash
+    // literals. On Linux those are single basenames relative to the CWD, and
+    // when both miss the plugin calls SceneManager.exit(): clean exit, code
+    // 0, no window, no error (looks like a launcher-integrity check but is
+    // just a file guard). start.sh cd's into the port, so shipping inert
+    // copies under the literal backslash names makes the check pass — same
+    // policy as shipping the original runtime files for launcher-integrity
+    // DRM (1.0.8): the copies are data, never executed or parsed.
+    if (fs.existsSync(path.join(tmp, 'www', 'js', 'plugins', 'enc_lv2d.js'))) {
+      for (const name of ['www\\img\\system\\game_end_icon3.png', 'www\\img\\system\\game_end_icon3.rpgmvp']) {
+        const srcName = name.replace(/\\/g, '/');
+        const srcFile = path.join(tmp, srcName);
+        const dstFile = path.join(tmp, name);
+        if (!fs.existsSync(dstFile) && fs.existsSync(srcFile)) {
+          fs.copyFileSync(srcFile, dstFile);
+          notes.push(`compatibility file: ${name} — inert copy of ${srcName} (enc_lv2d boot check uses Windows backslash paths)`);
+        }
+      }
+    }
+
     const lines = [
       'RPGLPort — generated Linux port',
       `runtime: ${path.basename(runtimeDir)}`,
