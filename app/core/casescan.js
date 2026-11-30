@@ -15,7 +15,9 @@ const IMG_KEYS = {
   systemName: 'img/system', svBattlerName: 'img/sv_actors', svEnemyName: 'img/sv_enemies',
   effectName: 'effects',
 };
-const AUDIO_PARENT = { bgm: 'audio/bgm', bgs: 'audio/bgs', me: 'audio/me', se: 'audio/se', battleBgm: 'audio/bgm', victoryMe: 'audio/me', defeatMe: 'audio/me' };
+// System.json audio objects (titleBgm/battleBgm/gameoverMe/victoryMe/defeatMe/
+// battleEndMe) plus the event audio parents — { name: … } children of each.
+const AUDIO_PARENT = { bgm: 'audio/bgm', bgs: 'audio/bgs', me: 'audio/me', se: 'audio/se', battleBgm: 'audio/bgm', victoryMe: 'audio/me', defeatMe: 'audio/me', titleBgm: 'audio/bgm', gameoverMe: 'audio/me', battleEndMe: 'audio/me' };
 // MV/MZ event commands carry asset names inside flat `parameters` arrays — no
 // collectible KEY exists, so the table above alone misses them. Codes verified
 // against the stock interpreter: 231 Show Picture (name at parameters[1]),

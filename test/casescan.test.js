@@ -298,3 +298,17 @@ test("font params + System.json advanced fonts resolve Fonts/ dir drift", () => 
   assert.ok(r.duplicates.some(d => d.target === "Fonts/custom_font.ttf" && d.as === "fonts/custom_font.ttf"), JSON.stringify(r.duplicates));
   assert.equal(r.missing.length, 0);
 });
+
+test("System.json titleBgm/gameoverMe audio objects drive case fixes", () => {
+  // Demon Goblin: titleBgm.name = Theme5 with disk dir Audio/ (capital A) —
+  // the title BGM is the FIRST thing a boot plays, so the drift hits at once.
+  const root = mkGame({
+    "Audio/bgm/Theme5.ogg": "x",
+    "Audio/me/Gameover1.ogg": "x",
+    "data/System.json": JSON.stringify({ titleBgm: { name: "Theme5", volume: 90 }, gameoverMe: { name: "Gameover1", volume: 90 } }),
+  });
+  const r = scan(root);
+  assert.ok(r.fixes.some(f => f.actual === "Audio/bgm/Theme5.ogg" && f.ref === "audio/bgm/Theme5.ogg"), JSON.stringify(r.fixes));
+  assert.ok(r.fixes.some(f => f.actual === "Audio/me/Gameover1.ogg" && f.ref === "audio/me/Gameover1.ogg"), JSON.stringify(r.fixes));
+  assert.equal(r.missing.length, 0);
+});
