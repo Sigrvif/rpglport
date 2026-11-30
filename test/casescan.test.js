@@ -278,3 +278,23 @@ test("css url() font refs drive case fixes — gamefont.css boot hang", () => {
   assert.deepEqual(r.fixes, [{ actual: "fonts/CALIFR.TTF", ref: "fonts/CALIFR.ttf" }]);
   assert.equal(r.missing.length, 0);
 });
+
+test("font params + System.json advanced fonts resolve Fonts/ dir drift", () => {
+  // Demon Goblin: DKTools_Localization params carry full filenames ("Main
+  // Font": "mplus-2p-bold-sub.woff"); MZ FontManager prepends the hardcoded
+  // "fonts/" constant; disk dir is Fonts/. System.json advanced fonts are
+  // organic, so the file renames into lowercase fonts/; param-only files
+  // (custom_font.ttf) materialize.
+  const root = mkGame({
+    "Fonts/mplus-1m-regular.woff": "x",
+    "Fonts/mplus-2p-bold-sub.woff": "x",
+    "Fonts/custom_font.ttf": "x",
+    "js/plugins.js": "var $plugins = [{name: DKTools_Localization, status: true, parameters: {\n'Main Font': \"mplus-1m-regular.woff\",\n'Number Font': \"mplus-2p-bold-sub.woff\",\n'Fallback Font': \"custom_font.ttf\"}}];",
+    "data/System.json": JSON.stringify({ advanced: { mainFontFilename: "mplus-2p-bold-sub.woff", numberFontFilename: "mplus-1m-regular.woff" } }),
+  });
+  const r = scan(root);
+  assert.ok(r.fixes.some(f => f.actual === "Fonts/mplus-2p-bold-sub.woff" && f.ref === "fonts/mplus-2p-bold-sub.woff"), JSON.stringify(r.fixes));
+  assert.ok(r.fixes.some(f => f.actual === "Fonts/mplus-1m-regular.woff" && f.ref === "fonts/mplus-1m-regular.woff"), JSON.stringify(r.fixes));
+  assert.ok(r.duplicates.some(d => d.target === "Fonts/custom_font.ttf" && d.as === "fonts/custom_font.ttf"), JSON.stringify(r.duplicates));
+  assert.equal(r.missing.length, 0);
+});

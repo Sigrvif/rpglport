@@ -74,8 +74,9 @@ function addRef(refCounts, ref) {
 
 function collectRefs(payloadRoot) {
   const refCounts = new Map();
+  const organicCasings = new Set(); // WRITTEN casings from data/css/literal collectors
   let scanErrors = 0;
-  const add = (ref) => addRef(refCounts, ref);
+  const add = (ref) => { addRef(refCounts, ref); organicCasings.add(ref); };
   const addImg = (dir, name) => { for (const ext of IMG_EXTS) add(`${dir}/${name}${ext}`); };
   const addAudio = (dir, name) => { for (const ext of AUDIO_EXTS) add(`${dir}/${name}${ext}`); };
 
@@ -107,6 +108,8 @@ function collectRefs(payloadRoot) {
     if (typeof node === 'string' && node) {
       if (IMG_KEYS[key]) addImg(IMG_KEYS[key], node);
       else if (key === 'name' && AUDIO_PARENT[parentKey]) addAudio(AUDIO_PARENT[parentKey], node);
+      // MZ FontManager loads these through the hardcoded fonts/ constant
+      else if ((key === 'mainFontFilename' || key === 'numberFontFilename') && parentKey === 'advanced') add(`fonts/${node}`);
     }
   };
   for (const f of walkFiles(path.join(payloadRoot, 'data'), n => n.endsWith('.json'))) {
@@ -186,7 +189,7 @@ function collectRefs(payloadRoot) {
       add(parts.join('/'));
     }
   }
-  return { refCounts, paramStems, scanErrors };
+  return { refCounts, organicCasings, paramStems, scanErrors };
 }
 
 // Extract every string literal ('…', "…", `…`) from JS source with a
@@ -259,7 +262,7 @@ function baseOf(lower) {
 
 function scan(payloadRoot) {
   const { files } = indexTree(payloadRoot);
-  const { refCounts, paramStems, scanErrors } = collectRefs(payloadRoot);
+  const { refCounts, organicCasings, paramStems, scanErrors } = collectRefs(payloadRoot);
 
   // Parameter-stem matching: index every asset file base (img/audio/effects/
   // movies only — matching "hero" against data/hero.json would be noise) by
@@ -297,6 +300,22 @@ function scan(payloadRoot) {
       const slash = written.lastIndexOf('/');
       const stemPart = slash === -1 ? written : written.slice(slash + 1);
       const dirLower = slash === -1 ? null : written.slice(0, slash).toLowerCase();
+      // Font-file parameters (DKTools_Localization's 'Main Font' etc.) carry
+      // the FULL filename; MZ's FontManager prepends the hardcoded 'fonts/'
+      // constant — so the requested path is fonts/<name> regardless of the
+      // disk dir's casing (e.g. Fonts/). Register that conventional path when
+      // the file exists under any casing; materialization then creates the
+      // lowercase fonts/ entry beside the disk original.
+      if (/\.(woff2?|ttf|otf|ttc)$/i.test(stemPart)) {
+        const ref = `fonts/${stemPart}`;
+        if (files.get(ref.toLowerCase())) {
+          for (let i = 0; i < n; i++) {
+            addRef(refCounts, ref);
+            paramRefs.add(ref.toLowerCase());
+          }
+          continue;
+        }
+      }
       // bare stems match every asset dir holding that stem; 'dir/name'
       // parameters only match their directory
       const candidates = (stemIndex.get(stemPart.toLowerCase()) || [])
@@ -348,7 +367,7 @@ function scan(payloadRoot) {
     if (!others.length) continue;
     // Organic (data/literal) casings drive the canonical casing; parameter-only
     // casings just materialize alongside it.
-    const organic = [...casingMap.entries()].filter(([c]) => !paramRefs.has(c.toLowerCase()));
+    const organic = [...casingMap.entries()].filter(([c]) => organicCasings.has(c));
     const paramOnly = [...casingMap.keys()].filter(c => paramRefs.has(c.toLowerCase()) && !organic.some(([o]) => o === c));
     let canonical;
     if (organic.length) {
@@ -385,7 +404,7 @@ function scan(payloadRoot) {
     // stems as referenced (extension stripped), most-referenced wins; ties →
     // keep disk casing. Parameter-only stems never rename (materialize only).
     const hasOrganicCasing = (stem) => {
-      for (const [w] of agg) if (!paramRefs.has(w.toLowerCase()) && w.slice(0, w.lastIndexOf('.')) === stem) return true;
+      for (const [w] of agg) if (organicCasings.has(w) && w.slice(0, w.lastIndexOf('.')) === stem) return true;
       return false;
     };
     const organicStems = new Map();
