@@ -149,6 +149,13 @@ function renderCard(card) {
     logEl: el.querySelector('.log'), progEl: el.querySelector('progress'),
     selEl: null,
   });
+  // Log/Remove work on EVERY card — error cards included (wired before the
+  // error early-return below, which previously left them dead).
+  el.querySelector('.bLog').onclick = () => { card.logEl.classList.toggle('open'); card.logEl.textContent = card.logs.join('\n'); };
+  el.querySelector('.bRemove').onclick = () => {
+    if (card.jobToken) card.jobToken.cancelled = true;   // queued job dropped; in-flight stops at file boundary
+    state.cards.delete(card.id); el.remove();
+  };
   if (isErr) { setStatus(card, card.error, 'error'); return; }
   const ev = card.info.evidence.map(e => `${e.src}→${e.value}`).join(' · ');
   card.evEl.textContent = `${ev}${card.warnings?.length ? ' · ' + card.warnings.join(' · ') : ''}`;
@@ -167,11 +174,6 @@ function renderCard(card) {
     appendLog(card.id, `detected ${card.info.detectedNW} → ${r.runtime.version}: ${why}`);
     setStatus(card, `ready (${r.runtime.version})`);
   }
-  el.querySelector('.bLog').onclick = () => { card.logEl.classList.toggle('open'); card.logEl.textContent = card.logs.join('\n'); };
-  el.querySelector('.bRemove').onclick = () => {
-    if (card.jobToken) card.jobToken.cancelled = true;   // queued job dropped; in-flight stops at file boundary
-    state.cards.delete(card.id); el.remove();
-  };
   el.querySelector('.bPort').onclick = () => doPort(card);   // doPort does its own queue.enqueue — wrapping it in enqueue deadlocks
   el.querySelector('.bOpen').onclick = () => {
     if (!card.finalDir) return;
