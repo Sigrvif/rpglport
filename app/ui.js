@@ -287,7 +287,11 @@ function testAttempt(card, { display, xauthority, viaXvfb, env: baseEnv }) {
       if (xauthority) env.XAUTHORITY = xauthority;
     }
     let fatal = '';
-    const p = spawn(cmd, args, { cwd: card.finalDir, stdio: ['ignore', 'ignore', 'pipe'], env });
+    // ulimit -c 0: a game that crashes during a test run (known legacy/LLVM
+    // quirks) must not drop a core — the desktop crash-reporter dialog on top
+    // of our own error status is noise. exec keeps the pid for the kill timer.
+    const p = spawn('/bin/sh', ['-c', 'ulimit -c 0; exec "$@"', 'sh', cmd, ...args],
+      { cwd: card.finalDir, stdio: ['ignore', 'ignore', 'pipe'], env });
     p.on('error', (e) => resolve({ kind: 'error', msg: e.message }));
     p.stderr.on('data', (c) => { fatal += c; });
     const t = setTimeout(() => {
@@ -536,8 +540,10 @@ async function doDiagRun(card) {
   try {
     const r = await new Promise((resolve) => {
       const env = { ...process.env };
-      const p = spawn(path.join(card.finalDir, 'start.sh'),
-        ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+      // ulimit -c 0 — same rationale as Test Run: a crashing game must not
+      // trigger the desktop crash-reporter on top of our stall report.
+      const p = spawn('/bin/sh', ['-c', 'ulimit -c 0; exec "$@"', 'sh', path.join(card.finalDir, 'start.sh'),
+        '--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
         { cwd: card.finalDir, stdio: ['ignore', 'ignore', 'pipe'], env });
       let fatal = '';
       p.stderr.on('data', (c) => { fatal += c; });

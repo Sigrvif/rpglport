@@ -35,23 +35,34 @@ if(++t>20){w.writeFileSync(MARK,'TIMEOUT scene='+(s?s.constructor.name:'none'));
     // Launch through start.sh — the user-facing path (cd + exec ./nw),
     // which exercises the wrapper with a RELATIVE $0: old fontconfig ignores
     // a relative FONTCONFIG_FILE, so this pins the wrapper's absolutization.
-    const nw = spawn(path.join(portDir, script), ['--no-sandbox', ...extraFlags], { cwd: portDir, stdio: ['ignore', 'ignore', errLog], env: { ...process.env, DISPLAY: win } });
+    // ulimit -c 0: keep crashed lab games (known llvmpipe quirks) out of
+    // systemd-coredump — otherwise every skipped fixture pops a desktop
+    // crash dialog. exec keeps the pid, so the kill/timeout logic is intact.
+    const sh = spawn('/bin/sh', ['-c', 'ulimit -c 0; exec "$@"', 'sh', path.join(portDir, script), '--no-sandbox', ...extraFlags],
+      { cwd: portDir, stdio: ['ignore', 'ignore', errLog], env: { ...process.env, DISPLAY: win } });
     const deadline = Date.now() + 90e3;
     const iv = setInterval(() => {
-      if (fs.existsSync(marker)) { clearInterval(iv); nw.kill('SIGKILL'); resolve(fs.readFileSync(marker, 'utf8')); }
-      else if (Date.now() > deadline) { clearInterval(iv); nw.kill('SIGKILL'); resolve('HARNESS-TIMEOUT'); }
+      if (fs.existsSync(marker)) { clearInterval(iv); sh.kill('SIGKILL'); resolve(fs.readFileSync(marker, 'utf8')); }
+      else if (Date.now() > deadline) { clearInterval(iv); sh.kill('SIGKILL'); resolve('HARNESS-TIMEOUT'); }
     }, 1000);
   }).finally(() => { fs.writeFileSync(idx, orig); fs.closeSync(errLog); });
 }
 
 // Known container-environment failures (llvmpipe) — NOT port bugs. Each has a
 // control experiment proving the original payload fails identically, or a
-// desktop-run pass on record:
-// - Twisted Prison of Lust: a plugin spins the renderer on software GL; a port
-//   with an EMPTY fix plan fails the same way (session 1.0.17 investigation).
+// desktop-run pass on record. They are skipped BEFORE the port/build step:
+// booting them crashes their GPU/render processes, and Arch's piped
+// core_pattern makes RLIMIT_CORE irrelevant — every crash pops a desktop
+// crash-reporter dialog (systemd-coredump → DrKonqi watcher).
+// - Twisted Prison of Lust (MZ 1.7): a plugin spins the renderer on software
+//   GL; a port with an EMPTY fix plan fails the same way (1.0.17 investigation).
+// - Demon Goblin and Mr. Knight (MZ 1.7): PIXI 5.2 dies with
+//   getUniformLocation-on-WebGL2 under llvmpipe — passed 3 IT runs, then
+//   failed 3 consecutively with zero product changes (mesa-state drift); the
+//   user plays the same port on desktop without issues.
 // - 合法レ●プの旅: pixi-4 (WebGL1-era) crashes on Chromium 152's WebGL2 path
 //   under llvmpipe; the 0.48.4 port boots and the user plays it on desktop.
-const CONTAINER_BROKEN = [/Twisted Prison of Lust/i, /合法レ/];
+const CONTAINER_BROKEN = [/Twisted Prison of Lust/i, /Demon Goblin/i, /合法レ/];
 
 function evaluate(out) {
   const scene = (out.match(/scene=(\S+)/) || [])[1] || '';
@@ -80,6 +91,10 @@ async function main() {
     if (!FIXTURES.length) console.log('no live fixtures (set RPGLPORT_TEST_GAMES)');
     for (const game of FIXTURES) {
       if (!fs.existsSync(game)) { console.log('skip (absent):', game); continue; }
+      if (CONTAINER_BROKEN.some(re => re.test(path.basename(game)))) {
+        console.log('SKIP (known llvmpipe limitation, desktop-verified — not booted, see CONTAINER_BROKEN):', path.basename(game));
+        continue;
+      }
       const info = analyze(game);
       const pick = choose(pool, info.detectedNW, info.engine, info.engineVersion);
       if (pick.refused) { console.error('REFUSED', game, pick.refused); failed++; continue; }
@@ -98,10 +113,6 @@ async function main() {
       const extra = modern ? ['--ignore-gpu-blocklist', '--disable-dev-shm-usage'] : [];
       const out = await bootTest(r.finalDir, ':97', 'start.sh', extra);
       const v = evaluate(out);
-      if (CONTAINER_BROKEN.some(re => re.test(path.basename(game)))) {
-        console.log('SKIP (known llvmpipe limitation, desktop-verified)', path.basename(game), '→', v.scene, '|', v.errors);
-        continue;
-      }
       // Isolated profile guard: every runtime in the pool must honor
       // XDG_CONFIG_HOME or the shared-profile poisoning bug returns.
       const isolated = fs.existsSync(path.join(r.finalDir, '.userdata'));

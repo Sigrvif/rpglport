@@ -44,11 +44,15 @@ async function extractArchive(bin, file, destDir) {
 }
 
 // A directory is a game root if it looks like a shipped MV/MZ game.
+// Mirrors detect.layoutOf's layouts: MV under www/, MZ loose, and MV loose
+// (index.html at the root with js/rpg_core.js — 姫騎士エレーナ-style
+// deployments; the exe may be named after the game).
 function isGameRoot(dir) {
   const has = p => fs.existsSync(path.join(dir, p));
   if (has('Game.exe') || has('nw.exe')) return true;
   if (has('package.json') && has('www')) return true;
   if (has('index.html') && has('js/rmmz_core.js')) return true;
+  if (has('index.html') && has('js/rpg_core.js')) return true;
   return false;
 }
 

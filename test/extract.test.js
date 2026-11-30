@@ -78,3 +78,15 @@ test('resolveGameRoots: edge cases — file input, depth limit, dot-dirs, absorp
   mkMV(path.join(da, 'inner'));
   assert.deepEqual(resolveGameRoots(da), [da]);
 });
+
+test('resolveGameRoots accepts loose MV roots (no www/, titled exe)', () => {
+  // 姫騎士エレーナ-style: index.html at root, js/rpg_core.js beside it —
+  // the folder-drop gate (isGameRoot) must mirror detect.layoutOf.
+  const d5 = tmp();
+  const g = path.join(d5, 'g');
+  fs.mkdirSync(path.join(g, 'js'), { recursive: true });
+  fs.writeFileSync(path.join(g, 'index.html'), '<html></html>');
+  fs.writeFileSync(path.join(g, 'js/rpg_core.js'), '// mv');
+  fs.writeFileSync(path.join(g, 'Some Game.exe'), 'mz-header');
+  assert.deepEqual(resolveGameRoots(d5), [g]);
+});
