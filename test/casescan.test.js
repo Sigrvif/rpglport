@@ -312,3 +312,17 @@ test("System.json titleBgm/gameoverMe audio objects drive case fixes", () => {
   assert.ok(r.fixes.some(f => f.actual === "Audio/me/Gameover1.ogg" && f.ref === "audio/me/Gameover1.ogg"), JSON.stringify(r.fixes));
   assert.equal(r.missing.length, 0);
 });
+
+test("System.json sounds[] system-SE list drives case fixes", () => {
+  // Demon Goblin pass 3: sounds[0].name = Cursor3 with disk dir Audio/ — the
+  // cursor SE plays on the title screen the moment input lands.
+  const root = mkGame({
+    "Audio/se/Cursor3.ogg": "x",
+    "Audio/se/Ok.ogg": "x",
+    "data/System.json": JSON.stringify({ sounds: [{ name: "Cursor3", volume: 90 }, { name: "Ok", volume: 90 }] }),
+  });
+  const r = scan(root);
+  assert.ok(r.fixes.some(f => f.actual === "Audio/se/Cursor3.ogg" && f.ref === "audio/se/Cursor3.ogg"), JSON.stringify(r.fixes));
+  assert.ok(r.fixes.some(f => f.actual === "Audio/se/Ok.ogg" && f.ref === "audio/se/Ok.ogg"), JSON.stringify(r.fixes));
+  assert.equal(r.missing.length, 0);
+});
