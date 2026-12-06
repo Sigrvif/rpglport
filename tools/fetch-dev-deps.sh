@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Fetch dev dependencies: static 7zz, host NW.js runtime, ladder runtimes.
-# Reuses cached files in $RPGLPORT_DL_CACHE (default /tmp/kilo) to stay offline-friendly.
+# Reuses cached files in $RPGLPORT_DL_CACHE (default ~/.cache/rpglport/dl) to stay offline-friendly.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-CACHE="${RPGLPORT_DL_CACHE:-/tmp/kilo}"
+CACHE="${RPGLPORT_DL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rpglport/dl}"
 mkdir -p "$CACHE" bin runtimes _host
 
 fetch() { # fetch <url> <dest>
@@ -37,7 +37,7 @@ tar -xzf "$CACHE/host-nwjs.tar.gz" -C _host --strip-components=1
 LADDER="0.12.3 0.19.5 0.22.3 0.29.0 0.39.3 0.48.4"
 for v in $LADDER; do
   if [ -d "runtimes/nwjs-v${v}-linux-x64" ]; then continue; fi
-  # reuse pre-extracted cache dirs when available (e.g. /tmp/kilo/nwjs-v0.29.0-linux-x64)
+  # reuse pre-extracted cache dirs when available (e.g. $CACHE/nwjs-v0.29.0-linux-x64)
   if [ -d "$CACHE/nwjs-v${v}-linux-x64" ]; then
     cp -a "$CACHE/nwjs-v${v}-linux-x64" "runtimes/"
   else

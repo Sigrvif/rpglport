@@ -116,13 +116,27 @@ launchers, fontconfig workaround and legacy libs).
 ## Development
 
 ```sh
-tools/fetch-dev-deps.sh        # static 7zz, host NW.js, ladder runtimes (cached)
+tools/fetch-dev-deps.sh        # static 7zz, host NW.js, ladder runtimes (cached in ~/.cache/rpglport)
 npm test                       # or: node --test test/
 RPGLPORT_IT=1 node test/integration/boot-test.js   # port + headless-boot all fixture games
 ./tools/build.sh x64           # build the distributable bundle (fresh downloads)
 ```
 
 `tools/verify-runtime.cjs <dir>` checks any extracted runtime dir for pool admission.
+
+No game data ever enters the repository: live-game tests are wired entirely through
+environment variables and **skip silently** when those are unset or a file is absent —
+a fresh clone runs green with zero setup (`npm test` only needs `fetch-dev-deps.sh` first):
+
+- `RPGLPORT_TEST_GAMES=/path/to/games` — a directory holding `MV/` and/or `MZ/`
+  subfolders of RPG Maker games (each with any root `.exe`; deployments may name it
+  anything). Every game found becomes a live fixture for the unit tests and the
+  integration boot test (which ports each one and boots it headless under Xvfb).
+- `RPGLPORT_MIXED_MZ_GAME=/path/to/game` — optional MZ game with a mismatched runtime
+  binary, exercising the mixed-stamp detection test.
+- `RPGLPORT_IT=1` — arms the integration boot test; without it the script exits
+  immediately, so a plain `npm test` stays fast and dependency-free.
+- `RPGLPORT_DL_CACHE=<dir>` — overrides the dev-deps download cache location.
 
 ## Credits
 

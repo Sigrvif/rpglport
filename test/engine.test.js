@@ -19,7 +19,7 @@ test('analyzeInput on fixture folders yields engine cards', { skip: fixtureDirs(
 });
 
 test('analyzeInput rejects split/unknown inputs gracefully', async () => {
-  const r = await analyzeInput('/tmp/kilo/whatever.zip.001', { sevenZip: SZ });
+  const r = await analyzeInput(path.join(os.tmpdir(), 'rpglport-missing.zip.001'), { sevenZip: SZ });
   assert.ok(r.cards[0].warnings.some(w => /split/i.test(w)) || r.cards[0].error);
   const r2 = await analyzeInput('/nonexistent/dir', { sevenZip: SZ });
   assert.ok(r2.cards.length === 0 || r2.cards[0].error);
